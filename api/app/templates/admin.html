@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hovio Admin</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem; background: #14151a; color: #e6e6e9;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.04em; color: #9a9aa4; margin: 2rem 0 0.75rem; }
+  .card {
+    background: #1c1d24; border: 1px solid #2a2b33; border-radius: 10px;
+    padding: 1rem 1.25rem; margin-bottom: 0.75rem;
+  }
+  .stat-row { display: flex; justify-content: space-between; padding: 0.25rem 0; border-bottom: 1px solid #26272e; }
+  .stat-row:last-child { border-bottom: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid #26272e; }
+  th { color: #9a9aa4; font-weight: 500; }
+  button {
+    background: #3a3bff; color: white; border: none; border-radius: 6px;
+    padding: 0.35rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+  }
+  button.secondary { background: #2a2b33; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input, select {
+    background: #14151a; border: 1px solid #2a2b33; color: #e6e6e9;
+    border-radius: 6px; padding: 0.4rem 0.5rem; font-size: 0.85rem;
+  }
+  .level-high { color: #ff6b6b; }
+  .level-medium { color: #ffb86b; }
+  .level-low { color: #9a9aa4; }
+  #login { max-width: 320px; margin: 4rem auto; text-align: center; }
+  #login input { width: 100%; margin-bottom: 0.75rem; }
+  #app { display: none; }
+  .form-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; flex-wrap: wrap; }
+  .form-row input { flex: 1; min-width: 100px; }
+  .empty { color: #6b6c75; font-style: italic; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <h1>Hovio Admin</h1>
+  <input id="admin-key" type="password" placeholder="Admin key">
+  <button onclick="saveKey()">Enter</button>
+</div>
+
+<div id="app">
+  <h1>Hovio Admin</h1>
+
+  <h2>Waitlist demand</h2>
+  <div class="card" id="waitlist-stats"></div>
+
+  <h2>Persona switches</h2>
+  <div class="card" id="persona-stats"></div>
+
+  <h2>Safety event review queue</h2>
+  <div class="card">
+    <table><thead><tr><th>When</th><th>Layer</th><th>Level</th><th>Categories</th><th></th></tr></thead>
+    <tbody id="safety-events"></tbody></table>
+  </div>
+
+  <h2>Crisis lines</h2>
+  <div class="card">
+    <table><thead><tr><th>Country</th><th>Name</th><th>Phone</th><th>Hours</th><th>Active</th></tr></thead>
+    <tbody id="crisis-lines"></tbody></table>
+    <div class="form-row">
+      <input id="cl-country" placeholder="Country code (AE)">
+      <input id="cl-name" placeholder="Line name">
+      <input id="cl-phone" placeholder="Phone">
+      <input id="cl-hours" placeholder="Hours">
+      <button onclick="saveCrisisLine()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let adminKey = localStorage.getItem('hovio_admin_key');
+
+function saveKey() {
+  adminKey = document.getElementById('admin-key').value.trim();
+  if (!adminKey) return;
+  localStorage.setItem('hovio_admin_key', adminKey);
+  boot();
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json', ...(options.headers || {}) },
+  });
+  if (res.status === 403) {
+    localStorage.removeItem('hovio_admin_key');
+    adminKey = null;
+    document.getElementById('login').style.display = 'block';
+    document.getElementById('app').style.display = 'none';
+    throw new Error('Unauthorized');
+  }
+  if (!res.ok) throw new Error(await res.text());
+  return res.status === 204 ? null : res.json();
+}
+
+function statRow(label, value) {
+  return `<div class="stat-row"><span>${label}</span><strong>${value}</strong></div>`;
+}
+
+async function loadWaitlist() {
+  const stats = await api('/admin/api/stats/waitlist');
+  const el = document.getElementById('waitlist-stats');
+  const countryRows = Object.entries(stats.by_country).map(([k, v]) => statRow(k, v)).join('') || '<p class="empty">No entries yet.</p>';
+  el.innerHTML = statRow('Total', stats.total) + countryRows;
+}
+
+async function loadPersonaSwitches() {
+  const stats = await api('/admin/api/stats/persona-switches');
+  const el = document.getElementById('persona-stats');
+  const rows = Object.entries(stats.by_target_persona).map(([k, v]) => statRow(k, v)).join('') || '<p class="empty">No switches logged yet.</p>';
+  el.innerHTML = statRow('Total switches', stats.total) + rows;
+}
+
+async function loadSafetyEvents() {
+  const events = await api('/admin/api/safety-events?reviewed=false');
+  const tbody = document.getElementById('safety-events');
+  if (!events.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">Nothing pending review.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = events.map(e => `
+    <tr>
+      <td>${new Date(e.created_at).toLocaleString()}</td>
+      <td>${e.layer}</td>
+      <td class="level-${e.level}">${e.level}</td>
+      <td>${e.categories ? JSON.stringify(e.categories) : ''}</td>
+      <td><button class="secondary" onclick="markReviewed('${e.id}')">Mark reviewed</button></td>
+    </tr>`).join('');
+}
+
+async function markReviewed(id) {
+  await api(`/admin/api/safety-events/${id}`, { method: 'PATCH', body: JSON.stringify({ reviewed: true }) });
+  loadSafetyEvents();
+}
+
+async function loadCrisisLines() {
+  const lines = await api('/admin/api/crisis-lines');
+  const tbody = document.getElementById('crisis-lines');
+  tbody.innerHTML = lines.map(l => `
+    <tr><td>${l.country_code}</td><td>${l.name}</td><td>${l.phone}</td><td>${l.hours || ''}</td><td>${l.active ? 'yes' : 'no'}</td></tr>
+  `).join('') || '<tr><td colspan="5" class="empty">No lines yet.</td></tr>';
+}
+
+async function saveCrisisLine() {
+  const body = {
+    country_code: document.getElementById('cl-country').value.trim().toUpperCase(),
+    name: document.getElementById('cl-name').value.trim(),
+    phone: document.getElementById('cl-phone').value.trim(),
+    hours: document.getElementById('cl-hours').value.trim() || null,
+    active: true,
+  };
+  if (!body.country_code || !body.name || !body.phone) return;
+  await api('/admin/api/crisis-lines', { method: 'PUT', body: JSON.stringify(body) });
+  ['cl-country', 'cl-name', 'cl-phone', 'cl-hours'].forEach(id => document.getElementById(id).value = '');
+  loadCrisisLines();
+}
+
+async function boot() {
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  try {
+    await Promise.all([loadWaitlist(), loadPersonaSwitches(), loadSafetyEvents(), loadCrisisLines()]);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+if (adminKey) { boot(); }
+</script>
+</body>
+</html>

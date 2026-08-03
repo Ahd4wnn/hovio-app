@@ -24,3 +24,6 @@ Hovio/Pods/
 
 # Tools built from source (not vendored)
 .tools/
+
+# Runtime logs
+api/*.log

@@ -1,34 +1,13 @@
 from typing import Optional
 
-import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ..config import get_settings
 from ..core import crypto
+from ..core.auth_deps import get_current_user_id
 from ..db import get_service_client
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-
-async def get_current_user_id(authorization: str = Header(...)) -> str:
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing bearer token")
-    token = authorization[len("Bearer "):]
-    settings = get_settings()
-    try:
-        payload = jwt.decode(
-            token,
-            settings.supabase_jwt_secret,
-            algorithms=["HS256"],
-            audience="authenticated",
-        )
-    except jwt.PyJWTError as exc:
-        raise HTTPException(status_code=401, detail="Invalid token") from exc
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Token missing subject")
-    return user_id
 
 
 class ProvisionRequest(BaseModel):

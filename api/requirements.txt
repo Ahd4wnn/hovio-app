@@ -4,3 +4,5 @@ pydantic-settings
 supabase
 pyjwt
 cryptography
+openai
+jinja2
