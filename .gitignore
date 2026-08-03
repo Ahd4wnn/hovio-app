@@ -1,0 +1,26 @@
+# Secrets — never commit
+.env
+Hovio/Config.xcconfig
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# Xcode / Swift
+.build/
+*.xcodeproj
+!Hovio/project.yml
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+Hovio/Pods/
+
+# macOS
+.DS_Store
+
+# Tools built from source (not vendored)
+.tools/
