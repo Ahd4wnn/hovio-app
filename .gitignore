@@ -27,3 +27,6 @@ Hovio/Pods/
 
 # Runtime logs
 api/*.log
+
+# Local deployment scratch tooling
+.deploy-tools/
