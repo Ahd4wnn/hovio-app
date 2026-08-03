@@ -5,9 +5,9 @@ After=network.target
 [Service]
 Type=simple
 User=hovio
-WorkingDirectory=/opt/hovio/api
-EnvironmentFile=/opt/hovio/api/.env
-ExecStart=/opt/hovio/api/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+WorkingDirectory=/opt/hovio/app/api
+EnvironmentFile=/opt/hovio/app/api/.env
+ExecStart=/opt/hovio/app/api/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8002
 Restart=on-failure
 RestartSec=5
 
