@@ -34,6 +34,12 @@ struct RootView: View {
                 } else {
                     OnboardingFlow()
                 }
+            } else if profiles.loadFailed {
+                // Never leave someone on a blank screen with no way out. This
+                // branch is reachable whenever the profile can't be fetched —
+                // offline, server down, or a session that can no longer be
+                // refreshed — and without it the app simply appears broken.
+                ProfileLoadFailedView()
             } else {
                 // No skeleton loader — the app is fast enough that one would
                 // just flash (§8.9).
@@ -49,5 +55,40 @@ struct RootView: View {
                 profiles.clear()
             }
         }
+    }
+}
+
+/// The escape hatch from a failed launch. Retry covers the transient case;
+/// signing out covers the rest, so the app is never a dead end.
+private struct ProfileLoadFailedView: View {
+    @State private var profiles = ProfileStore.shared
+    @State private var isRetrying = false
+
+    var body: some View {
+        VStack(spacing: Spacing.sm) {
+            Text("Couldn't reach Hovio")
+                .font(.hovio.titleSerif)
+                .foregroundStyle(Color.ink)
+            Text("Check your connection and try again.")
+                .font(.hovio.body)
+                .foregroundStyle(Color.inkSecondary)
+                .multilineTextAlignment(.center)
+
+            PillButton(title: "Try again", isLoading: isRetrying) {
+                Task {
+                    isRetrying = true
+                    await profiles.load()
+                    isRetrying = false
+                }
+            }
+            .padding(.top, Spacing.md)
+
+            PillButton(title: "Sign out", style: .bare) {
+                Task { await AuthManager.shared.signOut() }
+            }
+        }
+        .padding(.horizontal, Spacing.screen)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.surface)
     }
 }

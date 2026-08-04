@@ -67,7 +67,33 @@ final class AuthManager {
     }
 
     var isSignedIn: Bool { currentSession != nil }
-    var accessToken: String? { currentSession?.accessToken }
+
+    /// A token that is actually valid *now*.
+    ///
+    /// Supabase access tokens last about an hour. Reading the cached one
+    /// straight off the restored session meant every call started failing once
+    /// it expired, with nothing to recover it — so the app sat on a blank
+    /// screen until reinstall. `client.auth.session` refreshes when needed;
+    /// the result is written back to the Keychain so the next cold start begins
+    /// from a fresh token.
+    ///
+    /// If the refresh token itself is dead — revoked, or the account deleted —
+    /// there is nothing left to recover, so sign out and let the user back in
+    /// rather than retrying forever.
+    var accessToken: String? {
+        get async {
+            do {
+                let session = try await client.auth.session
+                if session.accessToken != currentSession?.accessToken {
+                    persist(session)
+                }
+                return session.accessToken
+            } catch {
+                await signOut()
+                return nil
+            }
+        }
+    }
 
     func clearFailure() { failure = nil }
 
@@ -230,23 +256,39 @@ final class AuthManager {
     // MARK: - Session persistence + backend provisioning
 
     private func restoreSession() {
-        guard let data = KeychainStore.load(forKey: sessionKey) else { return }
-        currentSession = try? JSONDecoder().decode(Session.self, from: data)
+        guard let data = KeychainStore.load(forKey: sessionKey),
+              let session = try? JSONDecoder().decode(Session.self, from: data)
+        else { return }
+        currentSession = session
+
+        // Hand the restored tokens back to the Supabase client. Without this it
+        // starts up with no session of its own and cannot refresh anything —
+        // which is what left expired tokens unrecoverable.
+        Task {
+            _ = try? await client.auth.setSession(
+                accessToken: session.accessToken,
+                refreshToken: session.refreshToken
+            )
+        }
     }
 
-    private func handleNewSession(_ session: Session) async {
+    private func persist(_ session: Session) {
         currentSession = session
-        awaitingConfirmation = false
         if let data = try? JSONEncoder().encode(session) {
             KeychainStore.save(data, forKey: sessionKey)
         }
+    }
+
+    private func handleNewSession(_ session: Session) async {
+        persist(session)
+        awaitingConfirmation = false
         await provisionBackend()
     }
 
     /// Creates the per-user DEK server-side. Every encrypted endpoint 409s until
     /// this has run, so `APIClient` also retries through it on a 409.
     func provisionBackend() async {
-        guard let token = accessToken else { return }
+        guard let token = await accessToken else { return }
         var request = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent("auth/provision"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
