@@ -25,6 +25,10 @@ enum Motion {
     static let gentle = Animation.smooth(duration: 0.45)
     /// Content appearing or disappearing.
     static let fade = Animation.easeInOut(duration: 0.20)
+    /// The typing indicator's opacity breath (§8.2). Slow on purpose — it
+    /// should read as considering rather than typing. Callers add the repeat
+    /// and the per-dot stagger.
+    static let breath = Animation.easeInOut(duration: 0.8)
     /// The email-confirmation flourish, and only that (§4.1a, §8.8). It is the
     /// one moment in the app that earns a spring with a little life in it,
     /// because it sits outside the emotional core of the product.

@@ -132,11 +132,19 @@ struct ChatView: View {
                     .frame(maxWidth: UIScreen.main.bounds.width * 0.78, alignment: .trailing)
 
                 if message.failed {
-                    Button("Didn't send. Tap to retry.") {
+                    // The label is small but the target isn't — a bare
+                    // `Button("...")` hits only on the glyphs (§7).
+                    Button {
                         Task { await model.retry(message) }
+                    } label: {
+                        Text("Didn't send. Tap to retry.")
+                            .font(.hovio.caption)
+                            .foregroundStyle(Color.inkSecondary)
+                            .frame(minHeight: Sizing.minTapTarget)
+                            .contentShape(Rectangle())
                     }
-                    .font(.hovio.caption)
-                    .foregroundStyle(Color.inkSecondary)
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("Message didn't send. Tap to retry.")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)

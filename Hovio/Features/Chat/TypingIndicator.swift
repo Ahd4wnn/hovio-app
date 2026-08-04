@@ -32,7 +32,7 @@ struct TypingIndicator: View {
 
     private func animation(for index: Int) -> Animation? {
         guard !reduceMotion else { return nil }
-        return .easeInOut(duration: 0.8)
+        return Motion.breath
             .repeatForever(autoreverses: true)
             .delay(Double(index) * 0.2)
     }

@@ -102,7 +102,10 @@ struct PillButton: View {
         // the left edge of the *text*, which drops the icon on top of the words.
         // Stretched first, it means the left edge of the pill.
         .frame(maxWidth: .infinity)
-        .frame(height: height)
+        // `minHeight`, not a fixed height: at the largest Dynamic Type sizes a
+        // long label would otherwise be clipped by the frame instead of the
+        // pill growing to fit it (§2 requires no pill clips its label).
+        .frame(minHeight: height)
         .overlay(alignment: .leading) {
             if let icon, !isLoading {
                 iconView(icon)

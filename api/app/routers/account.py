@@ -22,6 +22,9 @@ class ProfileOut(BaseModel):
     default_persona: Optional[str] = None
     onboarding_completed: bool
     concern_types: Optional[list[str]] = None
+    # Already present in the row (the handler selects *); declaring it is what
+    # stops pydantic dropping it. The profile screen shows the join date.
+    created_at: Optional[str] = None
 
 
 class ProfileUpdate(BaseModel):

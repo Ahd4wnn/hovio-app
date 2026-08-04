@@ -72,10 +72,31 @@ struct ProfileView: View {
         .sheet(isPresented: $showHelp) { HelpView() }
     }
 
+    /// "Joined Hovio @ 31st July 2026", matching the mockup. Falls back to the
+    /// bare phrase if the API predates `created_at` being exposed.
     private var joinedLine: String {
-        // `created_at` isn't returned by GET /account/profile, so this is the
-        // best we can say until the endpoint exposes it.
-        "Joined Hovio"
+        guard let joined = profiles.profile?.createdAt else { return "Joined Hovio" }
+        return "Joined Hovio @ \(Self.ordinalDay(joined)) \(Self.monthYear.string(from: joined))"
+    }
+
+    private static let monthYear: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM yyyy"
+        return formatter
+    }()
+
+    /// `DateFormatter` has no ordinal day pattern, so the suffix is built here.
+    private static func ordinalDay(_ date: Date) -> String {
+        let day = Calendar.current.component(.day, from: date)
+        let suffix: String
+        switch (day % 10, day % 100) {
+        case (_, 11), (_, 12), (_, 13): suffix = "th"
+        case (1, _): suffix = "st"
+        case (2, _): suffix = "nd"
+        case (3, _): suffix = "rd"
+        default: suffix = "th"
+        }
+        return "\(day)\(suffix)"
     }
 
     private func row(

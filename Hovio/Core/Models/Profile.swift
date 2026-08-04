@@ -7,6 +7,9 @@ struct Profile: Decodable, Equatable {
     let defaultPersona: String?
     let onboardingCompleted: Bool
     let concernTypes: [String]?
+    /// Optional so the app keeps working against an API that predates the
+    /// field being exposed.
+    let createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -15,6 +18,7 @@ struct Profile: Decodable, Equatable {
         case defaultPersona = "default_persona"
         case onboardingCompleted = "onboarding_completed"
         case concernTypes = "concern_types"
+        case createdAt = "created_at"
     }
 }
 

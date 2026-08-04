@@ -23,7 +23,8 @@ struct SelectablePill: View {
                 .font(.hovio.body)
                 .foregroundStyle(isSelected ? Color.onBrand : Color.ink)
                 .frame(maxWidth: .infinity)
-                .frame(height: height)
+                // Grows rather than clips at the largest type sizes (§2).
+                .frame(minHeight: height)
                 .background(shape.fill(isSelected ? Color.brand : Color.surface))
                 .overlay(shape.stroke(Color.border, lineWidth: isSelected ? 0 : 1))
                 .contentShape(shape)

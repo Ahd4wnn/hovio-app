@@ -58,23 +58,27 @@ struct CompanionCarousel: View {
                     let angle = (Double(index) - scrollPosition) * angularSpacing
                     let falloff = cos(min(abs(angle) * 2.4, .pi / 2))
 
-                    orb(persona)
-                        .frame(width: centredDiameter, height: centredDiameter)
-                        .scaleEffect(0.72 + 0.28 * falloff)
-                        .rotationEffect(.radians(angle))
-                        .opacity(0.55 + 0.45 * falloff)
-                        .position(
-                            x: centre.x + pathRadius * sin(angle),
-                            y: centre.y - pathRadius * cos(angle)
-                        )
-                        .zIndex(falloff)
-                        .onTapGesture {
-                            withAnimation(Motion.gentle) { scrollPosition = Double(index) }
-                            centredIndex = index
-                        }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(persona.name)
-                        .accessibilityHint(persona.tagline)
+                    Button {
+                        withAnimation(Motion.gentle) { scrollPosition = Double(index) }
+                        centredIndex = index
+                    } label: {
+                        orb(persona)
+                            .frame(width: centredDiameter, height: centredDiameter)
+                            // Matches the visible circle rather than its square
+                            // frame, so the gaps between orbs stay draggable.
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .scaleEffect(0.72 + 0.28 * falloff)
+                    .rotationEffect(.radians(angle))
+                    .opacity(0.55 + 0.45 * falloff)
+                    .position(
+                        x: centre.x + pathRadius * sin(angle),
+                        y: centre.y - pathRadius * cos(angle)
+                    )
+                    .zIndex(falloff)
+                    .accessibilityLabel(persona.name)
+                    .accessibilityHint(persona.tagline)
                 }
             }
             .contentShape(Rectangle())
@@ -121,14 +125,18 @@ struct CompanionCarousel: View {
             HStack(spacing: Spacing.lg) {
                 ForEach(Array(personas.enumerated()), id: \.element.slug) { index, persona in
                     let isCentred = index == centredIndex
-                    orb(persona)
-                        .frame(width: centredDiameter, height: centredDiameter)
-                        .scaleEffect(isCentred ? 1 : 0.72)
-                        .opacity(isCentred ? 1 : 0.55)
-                        .onTapGesture { centredIndex = index }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(persona.name)
-                        .accessibilityHint(persona.tagline)
+                    Button {
+                        centredIndex = index
+                    } label: {
+                        orb(persona)
+                            .frame(width: centredDiameter, height: centredDiameter)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .scaleEffect(isCentred ? 1 : 0.72)
+                    .opacity(isCentred ? 1 : 0.55)
+                    .accessibilityLabel(persona.name)
+                    .accessibilityHint(persona.tagline)
                 }
             }
             .padding(.horizontal, (UIScreen.main.bounds.width - centredDiameter) / 2)
