@@ -79,7 +79,7 @@ struct LoginView: View {
                 style: .solid(background: .black, foreground: .white),
                 icon: .symbol("apple.logo")
             ) {
-                Task { await auth.signInWithProvider(.apple) }
+                Task { await auth.signInWithApple() }
             }
             .disabled(auth.isLoading)
 

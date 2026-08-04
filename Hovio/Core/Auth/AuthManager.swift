@@ -59,6 +59,7 @@ final class AuthManager {
 
     private let client: SupabaseClient
     private let sessionKey = "hovio.session"
+    private let appleSignIn = AppleSignInCoordinator()
 
     private init() {
         client = SupabaseClient(supabaseURL: AppConfig.supabaseURL, supabaseKey: AppConfig.supabaseAnonKey)
@@ -76,16 +77,57 @@ final class AuthManager {
 
     // MARK: - OAuth
 
-    /// Google and Apple, both through the browser flow.
+    /// Native Sign in with Apple, App Store guideline 4.8's preferred route.
     ///
-    /// Deliberately *not* the native `AuthenticationServices` sheet: native Sign
-    /// in with Apple needs the `com.apple.developer.applesignin` entitlement,
-    /// which a free personal team cannot provision. `ASWebAuthenticationSession`
-    /// needs no entitlement and no extra package, so both providers work today
-    /// and the switch to native later touches only this file (HOVIO.md §9a).
+    /// Goes through `ASAuthorizationController` rather than the browser flow, so
+    /// the user gets the system sheet and Face ID instead of a web page. The ID
+    /// token is exchanged with Supabase directly.
     ///
     /// Apple private-relay addresses (`@privaterelay.appleid.com`) arrive as
     /// ordinary emails and are stored as-is — nothing here special-cases them.
+    ///
+    /// Requires the Apple provider in Supabase to list the **bundle ID**
+    /// (`com.hovio.app`) as an authorized client. That's separate from the
+    /// Services ID the web flow uses.
+    func signInWithApple() async {
+        isLoading = true
+        failure = nil
+        defer { isLoading = false }
+        do {
+            let credential = try await appleSignIn.signIn()
+            let session = try await client.auth.signInWithIdToken(
+                credentials: OpenIDConnectCredentials(
+                    provider: .apple,
+                    idToken: credential.idToken,
+                    nonce: credential.nonce
+                )
+            )
+            await handleNewSession(session)
+
+            // Apple only ever sends the name on the *first* authorization, so
+            // capture it now or it's gone for good.
+            if let name = credential.fullName,
+               let formatted = Self.displayName(from: name) {
+                await ProfileStore.shared.update(ProfileUpdate(displayName: formatted))
+            }
+        } catch {
+            if (error as? ASAuthorizationError)?.code == .canceled { return }
+            failure = Self.map(error)
+        }
+    }
+
+    private static func displayName(from components: PersonNameComponents) -> String? {
+        let formatted = PersonNameComponentsFormatter.localizedString(
+            from: components, style: .default
+        ).trimmingCharacters(in: .whitespaces)
+        return formatted.isEmpty ? nil : formatted
+    }
+
+    /// Google, through the browser flow.
+    ///
+    /// Deliberately not the native Google SDK: `ASWebAuthenticationSession`
+    /// needs no extra package, which keeps HOVIO.md §2's two-dependency rule
+    /// intact for no meaningful loss.
     func signInWithProvider(_ provider: Provider) async {
         isLoading = true
         failure = nil
