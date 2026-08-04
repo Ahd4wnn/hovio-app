@@ -404,8 +404,8 @@ Instead, enable **Supabase email + password** as the provider for now. This give
 
 **What to build now:**
 
-- Build the sign-up screen exactly as specified in §9 — the real copy, the companion preview row, the Apple and Google buttons in their correct positions and styling, the help link. The buttons are present but disabled, with a small line beneath: `Coming soon — sign in with email for now.`
-- Below them, an email + password form. This is temporary UI and should be marked as such in the code with a single `// TEMP: remove when OAuth lands` comment at the top of the view.
+- Build the sign-up screen exactly as specified in §9 — the real copy, the companion preview row, all three buttons with their icons, the help link. Apple and Google are **disabled** at 40% opacity with a `caption` line beneath: `Coming soon — continue with email for now.`
+- **Continue with Email is permanent, not a stopgap.** It appears as a first-class third option in the Figma design and stays after OAuth lands. Build it properly — the sheet, validation, and confirmation flow are specced in `DESIGN.md` §4.1a.
 - `AuthManager` must expose provider-agnostic methods — `signIn()`, `signOut()`, `currentSession` — so swapping providers touches one file, not every call site.
 - Everything else — profile creation trigger, `user_keys` generation, RLS, country detection from device locale — works exactly as specified and needs no rework later.
 
@@ -501,7 +501,7 @@ Stop and report at each checkpoint.
 
 **9 — Hardening.** Rate limits, token caps, error states, empty states, offline handling.
 
-**10 — OAuth (once Apple enrollment completes).** Enable the Apple and Google providers in Supabase, wire the two buttons in the sign-up view, remove the temporary email form and its marker comment, verify the private relay address path, then cut a TestFlight build.
+**10 — OAuth (once Apple enrollment completes).** Enable the Apple and Google providers in Supabase, wire the two buttons in the sign-up view, remove the disabled styling and the "coming soon" caption, verify the private relay address path, then cut a TestFlight build. **Leave the email option and its sheet in place** — it stays as the third option permanently.
 *Checkpoint: a fresh account created via Sign in with Apple lands in onboarding with a working profile and DEK.*
 
 ---

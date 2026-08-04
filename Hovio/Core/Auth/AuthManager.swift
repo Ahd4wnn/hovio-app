@@ -1,5 +1,46 @@
+import AuthenticationServices
 import Foundation
 import Supabase
+
+/// What went wrong, in terms the UI can render.
+///
+/// DESIGN.md §4.1a: errors appear as `caption` text beneath the offending
+/// field, never as an alert, and **a raw Supabase error string is never shown
+/// to the user**. Mapping happens here so no view has to know what Supabase is.
+enum AuthFailure: Equatable {
+    case emailAlreadyRegistered
+    case wrongPassword
+    case emailNotConfirmed
+    case weakPassword
+    case invalidEmail
+    case rateLimited
+    case network
+    case unknown
+
+    /// Which field the message belongs under. `nil` sits beneath the form.
+    enum Field { case email, password }
+
+    var field: Field? {
+        switch self {
+        case .emailAlreadyRegistered, .emailNotConfirmed, .invalidEmail: .email
+        case .wrongPassword, .weakPassword: .password
+        case .rateLimited, .network, .unknown: nil
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .emailAlreadyRegistered: "That email already has an account. Try logging in."
+        case .wrongPassword: "That password doesn't match. Try again or reset it."
+        case .emailNotConfirmed: "Confirm your email first — check your inbox."
+        case .weakPassword: "Pick a longer password — at least 8 characters."
+        case .invalidEmail: "That doesn't look like an email address."
+        case .rateLimited: "Too many attempts. Give it a minute and try again."
+        case .network: "Couldn't connect. Check your connection and try again."
+        case .unknown: "Something went wrong. Try again in a moment."
+        }
+    }
+}
 
 /// Provider-agnostic auth surface. Backed by Supabase email/password for now
 /// (Apple Developer enrollment is pending — see HOVIO.md §9a). Swapping in
@@ -11,7 +52,10 @@ final class AuthManager {
 
     private(set) var currentSession: Session?
     private(set) var isLoading = false
-    private(set) var lastMessage: String?
+    private(set) var failure: AuthFailure?
+    /// Set after a sign-up that Supabase answered without a session, meaning a
+    /// confirmation email is on its way. Drives the sheet's state 3.
+    private(set) var awaitingConfirmation = false
 
     private let client: SupabaseClient
     private let sessionKey = "hovio.session"
@@ -22,41 +66,123 @@ final class AuthManager {
     }
 
     var isSignedIn: Bool { currentSession != nil }
+    var accessToken: String? { currentSession?.accessToken }
 
-    // TEMP: remove when OAuth lands — email/password is the stand-in provider until then.
+    func clearFailure() { failure = nil }
+
+    /// Must match a URL in Supabase → Authentication → URL Configuration →
+    /// Redirect URLs, and the `hovio` scheme registered in `Info.plist`.
+    static let oauthRedirect = URL(string: "hovio://login-callback")!
+
+    // MARK: - OAuth
+
+    /// Google and Apple, both through the browser flow.
+    ///
+    /// Deliberately *not* the native `AuthenticationServices` sheet: native Sign
+    /// in with Apple needs the `com.apple.developer.applesignin` entitlement,
+    /// which a free personal team cannot provision. `ASWebAuthenticationSession`
+    /// needs no entitlement and no extra package, so both providers work today
+    /// and the switch to native later touches only this file (HOVIO.md §9a).
+    ///
+    /// Apple private-relay addresses (`@privaterelay.appleid.com`) arrive as
+    /// ordinary emails and are stored as-is — nothing here special-cases them.
+    func signInWithProvider(_ provider: Provider) async {
+        isLoading = true
+        failure = nil
+        defer { isLoading = false }
+        do {
+            let session = try await client.auth.signInWithOAuth(
+                provider: provider,
+                redirectTo: Self.oauthRedirect
+            ) { session in
+                // Don't reuse Safari's cookie jar: a shared device should not
+                // silently sign in as whoever used it last.
+                session.prefersEphemeralWebBrowserSession = true
+            }
+            await handleNewSession(session)
+        } catch {
+            // The user backing out of the browser sheet is a cancellation, not
+            // a failure — showing an error for it would be wrong.
+            if (error as NSError).code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                return
+            }
+            failure = Self.map(error)
+        }
+    }
+
+    // TEMP: email/password is the stand-in provider until OAuth lands (§9a).
+    // The sheet itself is permanent — only the provider behind it changes.
     func signUp(email: String, password: String) async {
         isLoading = true
-        lastMessage = nil
+        failure = nil
         defer { isLoading = false }
         do {
             let response = try await client.auth.signUp(email: email, password: password)
             if let session = response.session {
+                // Confirmation is disabled on the project — straight in.
                 await handleNewSession(session)
             } else {
-                lastMessage = "Check your email to confirm your account, then sign in."
+                awaitingConfirmation = true
             }
         } catch {
-            lastMessage = error.localizedDescription
+            failure = Self.map(error)
         }
     }
 
-    // TEMP: remove when OAuth lands — email/password is the stand-in provider until then.
+    // TEMP: remove when OAuth lands (§9a).
     func signIn(email: String, password: String) async {
         isLoading = true
-        lastMessage = nil
+        failure = nil
         defer { isLoading = false }
         do {
             let session = try await client.auth.signIn(email: email, password: password)
             await handleNewSession(session)
         } catch {
-            lastMessage = error.localizedDescription
+            failure = Self.map(error)
+        }
+    }
+
+    /// Supabase rate-limits confirmation email; the UI gates this behind a 60s
+    /// countdown so a second tap produces a second email rather than an error.
+    func resendConfirmation(email: String) async {
+        do {
+            try await client.auth.resend(email: email, type: .signup)
+        } catch {
+            failure = Self.map(error)
         }
     }
 
     func signOut() async {
         try? await client.auth.signOut()
         currentSession = nil
+        awaitingConfirmation = false
         KeychainStore.delete(forKey: sessionKey)
+    }
+
+    // MARK: - Error mapping
+
+    private static func map(_ error: Error) -> AuthFailure {
+        if let authError = error as? AuthError {
+            switch authError.errorCode {
+            case .emailExists, .userAlreadyExists: return .emailAlreadyRegistered
+            case .invalidCredentials: return .wrongPassword
+            case .emailNotConfirmed: return .emailNotConfirmed
+            case .weakPassword: return .weakPassword
+            case .validationFailed: return .invalidEmail
+            case .overEmailSendRateLimit, .overRequestRateLimit: return .rateLimited
+            default: return .unknown
+            }
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet, .networkConnectionLost, .timedOut,
+                 .cannotFindHost, .cannotConnectToHost:
+                return .network
+            default:
+                return .unknown
+            }
+        }
+        return .unknown
     }
 
     // MARK: - Session persistence + backend provisioning
@@ -68,16 +194,20 @@ final class AuthManager {
 
     private func handleNewSession(_ session: Session) async {
         currentSession = session
+        awaitingConfirmation = false
         if let data = try? JSONEncoder().encode(session) {
             KeychainStore.save(data, forKey: sessionKey)
         }
-        await provisionBackend(session: session)
+        await provisionBackend()
     }
 
-    private func provisionBackend(session: Session) async {
+    /// Creates the per-user DEK server-side. Every encrypted endpoint 409s until
+    /// this has run, so `APIClient` also retries through it on a 409.
+    func provisionBackend() async {
+        guard let token = accessToken else { return }
         var request = URLRequest(url: AppConfig.apiBaseURL.appendingPathComponent("auth/provision"))
         request.httpMethod = "POST"
-        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body = ["country_code": Locale.current.region?.identifier]
         request.httpBody = try? JSONEncoder().encode(body)

@@ -28,6 +28,10 @@ targets:
       - path: Features
       - path: DesignSystem
       - path: Resources
+      # Icon Composer bundle. On iOS 26 the home screen renders icons through
+      # Liquid Glass; shipping layers here stops the system auto-adapting a
+      # flattened .appiconset and frosting it into mush.
+      - path: AppIcon.icon
     dependencies:
       - package: Supabase
         product: Supabase
@@ -37,13 +41,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hovio.app
         CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: 9RS5V398WM
+        DEVELOPMENT_TEAM: 9B9PT273HB
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_SUPABASE_URL: $(SUPABASE_URL)
-        INFOPLIST_KEY_SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
-        INFOPLIST_KEY_API_BASE_URL: $(API_BASE_URL)
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES

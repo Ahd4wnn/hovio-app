@@ -1,0 +1,17 @@
+{
+  "fill" : { "solid" : "srgb:0.96078,0.96471,0.76471,1.00000" },
+  "groups" : [
+    {
+      "layers" : [
+        { "image-name" : "mark.png", "name" : "Mark" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.35 },
+      "specular" : true,
+      "translucency" : { "enabled" : false, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [ "watchOS" ],
+    "squares" : [ "iOS" ]
+  }
+}
