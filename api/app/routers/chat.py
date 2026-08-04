@@ -50,7 +50,7 @@ class SendMessageRequest(BaseModel):
 def _get_owned_conversation(client, conversation_id: str, user_id: str) -> dict:
     result = (
         client.table("conversations")
-        .select("id,persona_slug,summarized")
+        .select("id,persona_slug,summarized,title")
         .eq("id", conversation_id)
         .eq("user_id", user_id)
         .execute()
@@ -253,6 +253,12 @@ async def send_message(
         prompt_tokens = total_prompt_tokens + usage_sink.get("prompt_tokens", 0)
         completion_tokens = total_completion_tokens + usage_sink.get("completion_tokens", 0)
         rate_limit.log_token_usage(user_id, conversation_id, prompt_tokens, completion_tokens)
+
+        # Name the conversation as soon as there's an exchange to name. Waiting
+        # for the summarizer would leave every history row reading "New
+        # conversation" until the conversation ended.
+        if not conversation.get("title"):
+            background_tasks.add_task(summarizer.generate_title, conversation_id, user_id)
 
         if not conversation["summarized"]:
             count_result = (
