@@ -139,4 +139,8 @@ async def generate_title(conversation_id: str, user_id: str) -> None:
     # Belt and braces: the model is told four to six words, but a runaway
     # response must never blow out the history row.
     title = title.splitlines()[0][:80]
+    # The model is asked for sentence case and often returns all lowercase, so
+    # enforce the leading capital rather than relying on it. Only the first
+    # character — .capitalize() would lowercase names like "Kai".
+    title = title[0].upper() + title[1:]
     client.table("conversations").update({"title": title}).eq("id", conversation_id).execute()
