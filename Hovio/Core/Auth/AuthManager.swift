@@ -60,6 +60,9 @@ final class AuthManager {
     private let client: SupabaseClient
     private let sessionKey = "hovio.session"
     private let appleSignIn = AppleSignInCoordinator()
+    /// Completes once the Keychain session has been handed to the Supabase
+    /// client. Awaited before any token is issued.
+    private var restoreTask: Task<Void, Never>?
 
     private init() {
         client = SupabaseClient(supabaseURL: AppConfig.supabaseURL, supabaseKey: AppConfig.supabaseAnonKey)
@@ -82,6 +85,9 @@ final class AuthManager {
     /// rather than retrying forever.
     var accessToken: String? {
         get async {
+            // Never ask for a token before the restored session has reached the
+            // client (see `restoreSession`).
+            await restoreTask?.value
             do {
                 let session = try await client.auth.session
                 if session.accessToken != currentSession?.accessToken {
@@ -264,7 +270,11 @@ final class AuthManager {
         // Hand the restored tokens back to the Supabase client. Without this it
         // starts up with no session of its own and cannot refresh anything —
         // which is what left expired tokens unrecoverable.
-        Task {
+        //
+        // Held as a task rather than fired and forgotten: the first API call
+        // happens the moment the root view appears, and if it beat this the
+        // client would have no session yet, throw, and sign the user out.
+        restoreTask = Task {
             _ = try? await client.auth.setSession(
                 accessToken: session.accessToken,
                 refreshToken: session.refreshToken
