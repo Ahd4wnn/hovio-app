@@ -65,5 +65,19 @@ async def delete_account(body: DeleteAccountRequest, user_id: str = Depends(get_
     if not body.confirm:
         raise HTTPException(status_code=400, detail="Deletion requires confirm: true")
     client = get_service_client()
+
+    # Crypto-shred first. Dropping the wrapped DEK makes every message and
+    # memory permanently unreadable, so even if the auth delete below fails the
+    # user's content is already gone in the only sense that matters (§4).
     client.table("user_keys").delete().eq("user_id", user_id).execute()
+
+    # Then delete the account itself. App Store guideline 5.1.1(v) requires an
+    # app that creates accounts to let the user delete the *account*, not just
+    # its data — shredding the key alone would be a rejection.
+    #
+    # The schema does the rest: profiles, conversations and memories cascade,
+    # while therapist_waitlist and safety_events are ON DELETE SET NULL, so
+    # waitlist demand data survives the deletion by design.
+    client.auth.admin.delete_user(user_id)
+
     return {"deleted": True}
